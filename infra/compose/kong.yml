@@ -1,0 +1,68 @@
+# Kong declarative configuration for UltraBase
+# Routes external requests to internal services.
+
+_format_version: "2.1"
+
+services:
+  # Auth — GoTrue
+  - name: auth-v1-open
+    url: http://gotrue:9999
+    routes:
+      - name: auth-v1-open
+        strip_path: true
+        paths:
+          - /auth/v1/
+    plugins:
+      - name: cors
+  - name: auth-v1
+    url: http://gotrue:9999
+    routes:
+      - name: auth-v1
+        strip_path: true
+        paths:
+          - /auth/v1/
+    plugins:
+      - name: cors
+
+  # REST — PostgREST
+  - name: rest-v1
+    url: http://postgrest:3000
+    routes:
+      - name: rest-v1
+        strip_path: true
+        paths:
+          - /rest/v1/
+    plugins:
+      - name: cors
+
+  # Application API — FastAPI
+  - name: api-v1
+    url: http://api:8000
+    routes:
+      - name: api-v1
+        strip_path: true
+        paths:
+          - /api/
+    plugins:
+      - name: cors
+
+plugins:
+  - name: cors
+    config:
+      origins:
+        - "*"
+      methods:
+        - GET
+        - POST
+        - PUT
+        - PATCH
+        - DELETE
+        - OPTIONS
+      headers:
+        - Authorization
+        - Content-Type
+        - Accept
+        - Apikey
+      exposed_headers:
+        - X-Total-Count
+      max_age: 3600
