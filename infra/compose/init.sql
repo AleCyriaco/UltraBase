@@ -334,3 +334,116 @@ CREATE TRIGGER objects_updated_at
 
 -- Create a default storage bucket
 INSERT INTO storage.buckets (name, public) VALUES ('default', true) ON CONFLICT DO NOTHING;
+
+-- =============================================================================
+-- RAG tables
+-- =============================================================================
+
+-- Sources (uploaded documents)
+CREATE TABLE IF NOT EXISTS public.rag_sources (
+    id UUID PRIMARY KEY DEFAULT extensions.uuid_generate_v4(),
+    project_id UUID NOT NULL REFERENCES public.projects(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    type TEXT NOT NULL CHECK (type IN ('pdf', 'docx', 'html', 'url', 'text')),
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'processing', 'ready', 'error')),
+    error_message TEXT,
+    original_text TEXT,
+    extracted_text TEXT,
+    metadata JSONB DEFAULT '{}',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Chunks (text chunks with embeddings)
+CREATE TABLE IF NOT EXISTS public.rag_chunks (
+    id UUID PRIMARY KEY DEFAULT extensions.uuid_generate_v4(),
+    source_id UUID NOT NULL REFERENCES public.rag_sources(id) ON DELETE CASCADE,
+    project_id UUID NOT NULL REFERENCES public.projects(id) ON DELETE CASCADE,
+    content TEXT NOT NULL,
+    embedding extensions.vector(1536),
+    token_count INTEGER,
+    chunk_index INTEGER NOT NULL,
+    metadata JSONB DEFAULT '{}',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Indexes
+CREATE INDEX IF NOT EXISTS idx_rag_sources_project_id ON public.rag_sources(project_id);
+CREATE INDEX IF NOT EXISTS idx_rag_sources_status ON public.rag_sources(status);
+CREATE INDEX IF NOT EXISTS idx_rag_chunks_source_id ON public.rag_chunks(source_id);
+CREATE INDEX IF NOT EXISTS idx_rag_chunks_project_id ON public.rag_chunks(project_id);
+
+-- HNSW index for vector similarity search (cosine distance)
+CREATE INDEX IF NOT EXISTS idx_rag_chunks_embedding ON public.rag_chunks
+    USING hnsw (embedding extensions.vector_cosine_ops) WITH (m = 16, ef_construction = 64);
+
+-- GIN index for full-text search
+ALTER TABLE public.rag_chunks ADD COLUMN IF NOT EXISTS content_tsv tsvector
+    GENERATED ALWAYS AS (to_tsvector('english', content)) STORED;
+CREATE INDEX IF NOT EXISTS idx_rag_chunks_content_tsv ON public.rag_chunks USING gin(content_tsv);
+
+-- Enable RLS
+ALTER TABLE public.rag_sources ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.rag_chunks ENABLE ROW LEVEL SECURITY;
+
+-- RLS Policies — rag_sources
+CREATE POLICY "Users can view sources in their projects"
+    ON public.rag_sources FOR SELECT
+    USING (
+        EXISTS (
+            SELECT 1 FROM public.project_members pm
+            WHERE pm.project_id = rag_sources.project_id
+            AND pm.user_id = auth.uid()
+        )
+    );
+
+CREATE POLICY "Users can create sources in their projects"
+    ON public.rag_sources FOR INSERT
+    WITH CHECK (
+        EXISTS (
+            SELECT 1 FROM public.project_members pm
+            WHERE pm.project_id = rag_sources.project_id
+            AND pm.user_id = auth.uid()
+        )
+        OR auth.role() = 'service_role'
+    );
+
+CREATE POLICY "Users can update sources in their projects"
+    ON public.rag_sources FOR UPDATE
+    USING (
+        EXISTS (
+            SELECT 1 FROM public.project_members pm
+            WHERE pm.project_id = rag_sources.project_id
+            AND pm.user_id = auth.uid()
+        )
+    );
+
+CREATE POLICY "Users can delete sources in their projects"
+    ON public.rag_sources FOR DELETE
+    USING (
+        EXISTS (
+            SELECT 1 FROM public.project_members pm
+            WHERE pm.project_id = rag_sources.project_id
+            AND pm.user_id = auth.uid()
+        )
+    );
+
+-- RLS Policies — rag_chunks
+CREATE POLICY "Users can view chunks in their projects"
+    ON public.rag_chunks FOR SELECT
+    USING (
+        EXISTS (
+            SELECT 1 FROM public.project_members pm
+            WHERE pm.project_id = rag_chunks.project_id
+            AND pm.user_id = auth.uid()
+        )
+    );
+
+CREATE POLICY "Service role can manage chunks"
+    ON public.rag_chunks FOR ALL
+    USING (auth.role() = 'service_role');
+
+-- Triggers
+CREATE TRIGGER rag_sources_updated_at
+    BEFORE UPDATE ON public.rag_sources
+    FOR EACH ROW EXECUTE FUNCTION public.update_updated_at();

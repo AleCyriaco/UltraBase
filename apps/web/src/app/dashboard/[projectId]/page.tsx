@@ -128,6 +128,30 @@ export default function ProjectPage({
           </div>
           <FileUpload />
         </div>
+
+        <div className="rounded-lg border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-950">
+          <h2 className="mb-4 text-lg font-semibold text-black dark:text-zinc-50">
+            Documents (RAG)
+          </h2>
+          <p className="mb-4 text-sm text-zinc-600 dark:text-zinc-400">
+            Upload documents to build a searchable knowledge base.
+          </p>
+          <Link href={`/dashboard/${projectId}/documents`}>
+            <Button>Manage Documents</Button>
+          </Link>
+        </div>
+
+        <div className="rounded-lg border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-950">
+          <h2 className="mb-4 text-lg font-semibold text-black dark:text-zinc-50">
+            Search
+          </h2>
+          <p className="mb-4 text-sm text-zinc-600 dark:text-zinc-400">
+            Hybrid vector + keyword search across your knowledge base.
+          </p>
+          <Link href={`/dashboard/${projectId}/search`}>
+            <Button>Open Search</Button>
+          </Link>
+        </div>
       </div>
     </div>
   );

@@ -17,6 +17,16 @@ class Settings(BaseSettings):
     # Auth
     jwt_secret: str = "change-me"
 
+    # RAG — Embedding
+    embedding_base_url: str = "https://api.openai.com/v1"
+    embedding_model: str = "text-embedding-3-small"
+    embedding_api_key: str = ""
+    embedding_dim: int = 1536
+
+    # RAG — Chunking
+    chunk_size: int = 512
+    chunk_overlap: int = 50
+
     model_config = {"env_file": ".env", "extra": "ignore"}
 
 

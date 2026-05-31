@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.auth import router as auth_router
 from app.api.projects import router as projects_router
+from app.api.rag import router as rag_router
 from app.api.storage import router as storage_router
 from app.core.config import settings
 
@@ -39,6 +40,7 @@ app.add_middleware(
 # Register API routers
 app.include_router(auth_router, prefix="/api")
 app.include_router(projects_router, prefix="/api")
+app.include_router(rag_router, prefix="/api")
 app.include_router(storage_router, prefix="/api")
 
 
