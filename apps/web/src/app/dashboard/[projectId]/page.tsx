@@ -152,6 +152,18 @@ export default function ProjectPage({
             <Button>Open Search</Button>
           </Link>
         </div>
+
+        <div className="rounded-lg border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-950">
+          <h2 className="mb-4 text-lg font-semibold text-black dark:text-zinc-50">
+            Agents
+          </h2>
+          <p className="mb-4 text-sm text-zinc-600 dark:text-zinc-400">
+            AI agents with tools, knowledge bases, and streaming chat.
+          </p>
+          <Link href={`/dashboard/${projectId}/agents`}>
+            <Button>Manage Agents</Button>
+          </Link>
+        </div>
       </div>
     </div>
   );

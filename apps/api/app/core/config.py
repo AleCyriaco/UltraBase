@@ -27,6 +27,13 @@ class Settings(BaseSettings):
     chunk_size: int = 512
     chunk_overlap: int = 50
 
+    # LLM — Chat
+    llm_base_url: str = "https://api.openai.com/v1"
+    llm_model: str = "gpt-4o-mini"
+    llm_api_key: str = ""
+    llm_max_tokens: int = 4096
+    llm_temperature: float = 0.7
+
     model_config = {"env_file": ".env", "extra": "ignore"}
 
 

@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.agents import router as agents_router
 from app.api.auth import router as auth_router
 from app.api.projects import router as projects_router
 from app.api.rag import router as rag_router
@@ -38,6 +39,7 @@ app.add_middleware(
 )
 
 # Register API routers
+app.include_router(agents_router, prefix="/api")
 app.include_router(auth_router, prefix="/api")
 app.include_router(projects_router, prefix="/api")
 app.include_router(rag_router, prefix="/api")

@@ -447,3 +447,187 @@ CREATE POLICY "Service role can manage chunks"
 CREATE TRIGGER rag_sources_updated_at
     BEFORE UPDATE ON public.rag_sources
     FOR EACH ROW EXECUTE FUNCTION public.update_updated_at();
+
+-- =============================================================================
+-- Agent tables
+-- =============================================================================
+
+-- Agent definitions
+CREATE TABLE IF NOT EXISTS public.agent_definitions (
+    id UUID PRIMARY KEY DEFAULT extensions.uuid_generate_v4(),
+    project_id UUID NOT NULL REFERENCES public.projects(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    description TEXT,
+    system_prompt TEXT NOT NULL DEFAULT 'You are a helpful assistant.',
+    model TEXT NOT NULL DEFAULT 'gpt-4o-mini',
+    config JSONB DEFAULT '{}',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Agent sessions (conversation threads)
+CREATE TABLE IF NOT EXISTS public.agent_sessions (
+    id UUID PRIMARY KEY DEFAULT extensions.uuid_generate_v4(),
+    agent_id UUID NOT NULL REFERENCES public.agent_definitions(id) ON DELETE CASCADE,
+    project_id UUID NOT NULL REFERENCES public.projects(id) ON DELETE CASCADE,
+    title TEXT DEFAULT 'New conversation',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Agent messages
+CREATE TABLE IF NOT EXISTS public.agent_messages (
+    id UUID PRIMARY KEY DEFAULT extensions.uuid_generate_v4(),
+    session_id UUID NOT NULL REFERENCES public.agent_sessions(id) ON DELETE CASCADE,
+    project_id UUID NOT NULL REFERENCES public.projects(id) ON DELETE CASCADE,
+    role TEXT NOT NULL CHECK (role IN ('user', 'assistant', 'system', 'tool')),
+    content TEXT,
+    metadata JSONB DEFAULT '{}',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Agent runs (execution logs)
+CREATE TABLE IF NOT EXISTS public.agent_runs (
+    id UUID PRIMARY KEY DEFAULT extensions.uuid_generate_v4(),
+    agent_id UUID NOT NULL REFERENCES public.agent_definitions(id) ON DELETE CASCADE,
+    session_id UUID NOT NULL REFERENCES public.agent_sessions(id) ON DELETE CASCADE,
+    project_id UUID NOT NULL REFERENCES public.projects(id) ON DELETE CASCADE,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'running', 'completed', 'error')),
+    error_message TEXT,
+    input TEXT,
+    output TEXT,
+    metadata JSONB DEFAULT '{}',
+    started_at TIMESTAMPTZ,
+    completed_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Indexes
+CREATE INDEX IF NOT EXISTS idx_agent_definitions_project_id ON public.agent_definitions(project_id);
+CREATE INDEX IF NOT EXISTS idx_agent_sessions_agent_id ON public.agent_sessions(agent_id);
+CREATE INDEX IF NOT EXISTS idx_agent_sessions_project_id ON public.agent_sessions(project_id);
+CREATE INDEX IF NOT EXISTS idx_agent_messages_session_id ON public.agent_messages(session_id);
+CREATE INDEX IF NOT EXISTS idx_agent_messages_project_id ON public.agent_messages(project_id);
+CREATE INDEX IF NOT EXISTS idx_agent_runs_agent_id ON public.agent_runs(agent_id);
+CREATE INDEX IF NOT EXISTS idx_agent_runs_session_id ON public.agent_runs(session_id);
+CREATE INDEX IF NOT EXISTS idx_agent_runs_project_id ON public.agent_runs(project_id);
+CREATE INDEX IF NOT EXISTS idx_agent_runs_status ON public.agent_runs(status);
+
+-- Enable RLS
+ALTER TABLE public.agent_definitions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.agent_sessions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.agent_messages ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.agent_runs ENABLE ROW LEVEL SECURITY;
+
+-- RLS Policies — agent_definitions
+CREATE POLICY "Users can view agents in their projects"
+    ON public.agent_definitions FOR SELECT
+    USING (
+        EXISTS (
+            SELECT 1 FROM public.project_members pm
+            WHERE pm.project_id = agent_definitions.project_id
+            AND pm.user_id = auth.uid()
+        )
+    );
+
+CREATE POLICY "Users can create agents in their projects"
+    ON public.agent_definitions FOR INSERT
+    WITH CHECK (
+        EXISTS (
+            SELECT 1 FROM public.project_members pm
+            WHERE pm.project_id = agent_definitions.project_id
+            AND pm.user_id = auth.uid()
+        )
+        OR auth.role() = 'service_role'
+    );
+
+CREATE POLICY "Users can update agents in their projects"
+    ON public.agent_definitions FOR UPDATE
+    USING (
+        EXISTS (
+            SELECT 1 FROM public.project_members pm
+            WHERE pm.project_id = agent_definitions.project_id
+            AND pm.user_id = auth.uid()
+        )
+    );
+
+CREATE POLICY "Users can delete agents in their projects"
+    ON public.agent_definitions FOR DELETE
+    USING (
+        EXISTS (
+            SELECT 1 FROM public.project_members pm
+            WHERE pm.project_id = agent_definitions.project_id
+            AND pm.user_id = auth.uid()
+        )
+    );
+
+-- RLS Policies — agent_sessions
+CREATE POLICY "Users can view sessions in their projects"
+    ON public.agent_sessions FOR SELECT
+    USING (
+        EXISTS (
+            SELECT 1 FROM public.project_members pm
+            WHERE pm.project_id = agent_sessions.project_id
+            AND pm.user_id = auth.uid()
+        )
+    );
+
+CREATE POLICY "Users can create sessions in their projects"
+    ON public.agent_sessions FOR INSERT
+    WITH CHECK (
+        EXISTS (
+            SELECT 1 FROM public.project_members pm
+            WHERE pm.project_id = agent_sessions.project_id
+            AND pm.user_id = auth.uid()
+        )
+        OR auth.role() = 'service_role'
+    );
+
+CREATE POLICY "Users can delete sessions in their projects"
+    ON public.agent_sessions FOR DELETE
+    USING (
+        EXISTS (
+            SELECT 1 FROM public.project_members pm
+            WHERE pm.project_id = agent_sessions.project_id
+            AND pm.user_id = auth.uid()
+        )
+    );
+
+-- RLS Policies — agent_messages
+CREATE POLICY "Users can view messages in their projects"
+    ON public.agent_messages FOR SELECT
+    USING (
+        EXISTS (
+            SELECT 1 FROM public.project_members pm
+            WHERE pm.project_id = agent_messages.project_id
+            AND pm.user_id = auth.uid()
+        )
+    );
+
+CREATE POLICY "Service role can manage messages"
+    ON public.agent_messages FOR ALL
+    USING (auth.role() = 'service_role');
+
+-- RLS Policies — agent_runs
+CREATE POLICY "Users can view runs in their projects"
+    ON public.agent_runs FOR SELECT
+    USING (
+        EXISTS (
+            SELECT 1 FROM public.project_members pm
+            WHERE pm.project_id = agent_runs.project_id
+            AND pm.user_id = auth.uid()
+        )
+    );
+
+CREATE POLICY "Service role can manage runs"
+    ON public.agent_runs FOR ALL
+    USING (auth.role() = 'service_role');
+
+-- Triggers
+CREATE TRIGGER agent_definitions_updated_at
+    BEFORE UPDATE ON public.agent_definitions
+    FOR EACH ROW EXECUTE FUNCTION public.update_updated_at();
+
+CREATE TRIGGER agent_sessions_updated_at
+    BEFORE UPDATE ON public.agent_sessions
+    FOR EACH ROW EXECUTE FUNCTION public.update_updated_at();
