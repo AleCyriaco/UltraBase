@@ -164,6 +164,18 @@ export default function ProjectPage({
             <Button>Manage Agents</Button>
           </Link>
         </div>
+
+        <div className="rounded-lg border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-950">
+          <h2 className="mb-4 text-lg font-semibold text-black dark:text-zinc-50">
+            Workflows
+          </h2>
+          <p className="mb-4 text-sm text-zinc-600 dark:text-zinc-400">
+            Visual DAG workflows with triggers, conditions, agents, and HTTP.
+          </p>
+          <Link href={`/dashboard/${projectId}/workflows`}>
+            <Button>Build Workflows</Button>
+          </Link>
+        </div>
       </div>
     </div>
   );

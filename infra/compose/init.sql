@@ -631,3 +631,141 @@ CREATE TRIGGER agent_definitions_updated_at
 CREATE TRIGGER agent_sessions_updated_at
     BEFORE UPDATE ON public.agent_sessions
     FOR EACH ROW EXECUTE FUNCTION public.update_updated_at();
+
+-- =============================================================================
+-- Workflow tables
+-- =============================================================================
+
+-- Workflow definitions
+CREATE TABLE IF NOT EXISTS public.workflow_definitions (
+    id UUID PRIMARY KEY DEFAULT extensions.uuid_generate_v4(),
+    project_id UUID NOT NULL REFERENCES public.projects(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    description TEXT,
+    graph JSONB NOT NULL DEFAULT '{"nodes": [], "edges": []}',
+    slug TEXT,
+    is_deployed BOOLEAN NOT NULL DEFAULT false,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE(project_id, slug)
+);
+
+-- Workflow runs
+CREATE TABLE IF NOT EXISTS public.workflow_runs (
+    id UUID PRIMARY KEY DEFAULT extensions.uuid_generate_v4(),
+    workflow_id UUID NOT NULL REFERENCES public.workflow_definitions(id) ON DELETE CASCADE,
+    project_id UUID NOT NULL REFERENCES public.projects(id) ON DELETE CASCADE,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'running', 'completed', 'error')),
+    error_message TEXT,
+    input JSONB DEFAULT '{}',
+    output JSONB DEFAULT '{}',
+    metadata JSONB DEFAULT '{}',
+    started_at TIMESTAMPTZ,
+    completed_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Workflow node runs (per-node execution log)
+CREATE TABLE IF NOT EXISTS public.workflow_node_runs (
+    id UUID PRIMARY KEY DEFAULT extensions.uuid_generate_v4(),
+    run_id UUID NOT NULL REFERENCES public.workflow_runs(id) ON DELETE CASCADE,
+    node_id TEXT NOT NULL,
+    project_id UUID NOT NULL REFERENCES public.projects(id) ON DELETE CASCADE,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'running', 'completed', 'error', 'skipped')),
+    error_message TEXT,
+    input JSONB DEFAULT '{}',
+    output JSONB DEFAULT '{}',
+    metadata JSONB DEFAULT '{}',
+    started_at TIMESTAMPTZ,
+    completed_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Indexes
+CREATE INDEX IF NOT EXISTS idx_workflow_definitions_project_id ON public.workflow_definitions(project_id);
+CREATE INDEX IF NOT EXISTS idx_workflow_definitions_slug ON public.workflow_definitions(slug) WHERE slug IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_workflow_runs_workflow_id ON public.workflow_runs(workflow_id);
+CREATE INDEX IF NOT EXISTS idx_workflow_runs_project_id ON public.workflow_runs(project_id);
+CREATE INDEX IF NOT EXISTS idx_workflow_node_runs_run_id ON public.workflow_node_runs(run_id);
+
+-- Enable RLS
+ALTER TABLE public.workflow_definitions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.workflow_runs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.workflow_node_runs ENABLE ROW LEVEL SECURITY;
+
+-- RLS Policies — workflow_definitions
+CREATE POLICY "Users can view workflows in their projects"
+    ON public.workflow_definitions FOR SELECT
+    USING (
+        EXISTS (
+            SELECT 1 FROM public.project_members pm
+            WHERE pm.project_id = workflow_definitions.project_id
+            AND pm.user_id = auth.uid()
+        )
+    );
+
+CREATE POLICY "Users can create workflows in their projects"
+    ON public.workflow_definitions FOR INSERT
+    WITH CHECK (
+        EXISTS (
+            SELECT 1 FROM public.project_members pm
+            WHERE pm.project_id = workflow_definitions.project_id
+            AND pm.user_id = auth.uid()
+        )
+        OR auth.role() = 'service_role'
+    );
+
+CREATE POLICY "Users can update workflows in their projects"
+    ON public.workflow_definitions FOR UPDATE
+    USING (
+        EXISTS (
+            SELECT 1 FROM public.project_members pm
+            WHERE pm.project_id = workflow_definitions.project_id
+            AND pm.user_id = auth.uid()
+        )
+    );
+
+CREATE POLICY "Users can delete workflows in their projects"
+    ON public.workflow_definitions FOR DELETE
+    USING (
+        EXISTS (
+            SELECT 1 FROM public.project_members pm
+            WHERE pm.project_id = workflow_definitions.project_id
+            AND pm.user_id = auth.uid()
+        )
+    );
+
+-- RLS Policies — workflow_runs
+CREATE POLICY "Users can view workflow runs in their projects"
+    ON public.workflow_runs FOR SELECT
+    USING (
+        EXISTS (
+            SELECT 1 FROM public.project_members pm
+            WHERE pm.project_id = workflow_runs.project_id
+            AND pm.user_id = auth.uid()
+        )
+    );
+
+CREATE POLICY "Service role can manage workflow runs"
+    ON public.workflow_runs FOR ALL
+    USING (auth.role() = 'service_role');
+
+-- RLS Policies — workflow_node_runs
+CREATE POLICY "Users can view node runs in their projects"
+    ON public.workflow_node_runs FOR SELECT
+    USING (
+        EXISTS (
+            SELECT 1 FROM public.project_members pm
+            WHERE pm.project_id = workflow_node_runs.project_id
+            AND pm.user_id = auth.uid()
+        )
+    );
+
+CREATE POLICY "Service role can manage node runs"
+    ON public.workflow_node_runs FOR ALL
+    USING (auth.role() = 'service_role');
+
+-- Triggers
+CREATE TRIGGER workflow_definitions_updated_at
+    BEFORE UPDATE ON public.workflow_definitions
+    FOR EACH ROW EXECUTE FUNCTION public.update_updated_at();
