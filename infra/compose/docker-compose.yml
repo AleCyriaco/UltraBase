@@ -115,6 +115,7 @@ services:
         condition: service_healthy
     volumes:
       - ../../apps/api:/app
+      - api_uploads:/app/uploads
     restart: unless-stopped
 
   # ---------------------------------------------------------------------------
@@ -140,3 +141,4 @@ services:
 
 volumes:
   postgres_data:
+  api_uploads:

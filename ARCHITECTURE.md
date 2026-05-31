@@ -68,20 +68,32 @@ UltraBase is a monorepo containing four product layers built on a shared Postgre
 | **Node package manager** | pnpm | Efficient monorepo support |
 | **Migrations** | Alembic | Standard Python migration tool |
 
-## Data Model (Phase 0)
+## Data Model
+
+### Public Schema
 
 ```
 organizations
-  id, name, slug, created_at
+  id, name, slug, created_at, updated_at
 
 projects
-  id, org_id (FK), name, slug, created_at
+  id, org_id (FK), name, slug, created_at, updated_at
 
 project_members
   id, project_id (FK), user_id (FK), role (owner/admin/member)
 ```
 
-All multi-tenant tables use RLS policies filtering by `project_id` via the JWT's `sub` claim.
+### Storage Schema
+
+```
+storage.buckets
+  id, name, public, file_size_limit, allowed_mime_types, created_at, updated_at
+
+storage.objects
+  id, bucket_id (FK), name, owner, size, mime_type, created_at, updated_at
+```
+
+All multi-tenant tables use RLS policies filtering by `project_id` via the JWT's `sub` claim. Storage objects use owner-based RLS.
 
 ## Service Architecture
 
