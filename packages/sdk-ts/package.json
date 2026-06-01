@@ -1,0 +1,17 @@
+{
+  "name": "ultrabase",
+  "version": "0.1.0",
+  "description": "TypeScript SDK for UltraBase — AI backend platform",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "type": "module",
+  "scripts": {
+    "build": "tsc",
+    "lint": "tsc --noEmit"
+  },
+  "keywords": ["ultrabase", "ai", "backend", "rag", "agents"],
+  "license": "MIT",
+  "devDependencies": {
+    "typescript": "^5.9.0"
+  }
+}
