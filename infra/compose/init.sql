@@ -1,6 +1,10 @@
 -- UltraBase — Database Initialization
 -- Runs on first container startup via docker-entrypoint-initdb.d
 
+-- Create extensions schema (may not exist in user-created DB)
+CREATE SCHEMA IF NOT EXISTS extensions;
+GRANT USAGE ON SCHEMA extensions TO PUBLIC;
+
 -- Enable extensions
 CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA extensions;
 CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA extensions;

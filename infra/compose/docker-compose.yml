@@ -7,7 +7,7 @@ services:
   # PostgreSQL 16 with pgvector
   # ---------------------------------------------------------------------------
   postgres:
-    image: supabase/postgres:16.1.0
+    image: supabase/postgres:15.14.1.132
     ports:
       - "5432:5432"
     environment:
@@ -15,6 +15,7 @@ services:
       POSTGRES_DB: ${POSTGRES_DB}
     volumes:
       - postgres_data:/var/lib/postgresql/data
+      - ./00-init-roles.sh:/docker-entrypoint-initdb.d/00-init-roles.sh:ro
       - ./init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres"]
@@ -49,12 +50,15 @@ services:
   # GoTrue — Authentication
   # ---------------------------------------------------------------------------
   gotrue:
-    image: supabase/gotrue:v2.164.0
+    image: supabase/gotrue:v2.132.3
     environment:
       GOTRUE_API_HOST: 0.0.0.0
       GOTRUE_API_PORT: 9999
+      API_EXTERNAL_URL: ${GOTRUE_SITE_URL:-http://localhost:8000}
       GOTRUE_DB_DRIVER: postgres
-      GOTRUE_DB_DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?sslmode=disable&search_path=auth
+      GOTRUE_DB_DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?sslmode=disable
+      GOTRUE_DB_NAMESPACE: auth
+      DB_NAMESPACE: auth
       GOTRUE_SITE_URL: ${GOTRUE_SITE_URL:-http://localhost:3000}
       GOTRUE_URI_ALLOW_LIST: ${GOTRUE_URI_ALLOW_LIST:-}
       GOTRUE_DISABLE_SIGNUP: ${GOTRUE_DISABLE_SIGNUP:-false}
@@ -131,6 +135,7 @@ services:
       NEXT_PUBLIC_API_URL: http://localhost:8000
       NEXT_PUBLIC_SUPABASE_URL: http://localhost:8000
       NEXT_PUBLIC_SUPABASE_ANON_KEY: ${ANON_KEY}
+      SUPABASE_INTERNAL_URL: http://kong:8000
     depends_on:
       - kong
     volumes:
